@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Database (chứa dữ liệu người dùng)
+*.db
+*.db-shm
+*.db-wal
+
+# Tài liệu đã upload
+uploads/
+
+# Môi trường
+.env
+*.env
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+nul
+
+# Build artifacts
+dist/

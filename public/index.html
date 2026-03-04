@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thi Trắc Nghiệm Lớp 6 - THCS Trần Phú</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.login-bg { animation: bgShift 8s ease-in-out infinite alternate; }
+@keyframes bgShift {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
+.login-bg { background-size: 200% 200%; }
+.floating { animation: float 3s ease-in-out infinite; }
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+.stars-bg { position: fixed; top:0;left:0;right:0;bottom:0; pointer-events:none; overflow:hidden; z-index:0; }
+.star { position:absolute; font-size:1.5rem; opacity:.3; animation: twinkle 2s infinite; }
+@keyframes twinkle { 0%,100%{opacity:.2;transform:scale(1)} 50%{opacity:.6;transform:scale(1.2)} }
+</style>
+</head>
+<body>
+<div class="stars-bg" id="starsContainer"></div>
+<div class="login-bg" style="position:relative;z-index:1;">
+  <div class="login-card">
+    <div class="login-logo floating">🎓</div>
+    <div class="login-title">Thi Trắc Nghiệm</div>
+    <div class="login-subtitle">
+      Trường THCS Trần Phú · Kiến An · Hải Phòng<br>
+      <small style="color:#a855f7;font-weight:600;">Năm học 2025–2026</small>
+    </div>
+
+    <div id="loginAlert" class="alert alert-error" style="display:none"></div>
+
+    <form id="loginForm">
+      <div class="form-group">
+        <label for="username">👤 Tên đăng nhập</label>
+        <input type="text" id="username" placeholder="Nhập tên đăng nhập..." autocomplete="username" required>
+      </div>
+      <div class="form-group">
+        <label for="password">🔒 Mật khẩu</label>
+        <input type="password" id="password" placeholder="Nhập mật khẩu..." autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">
+        🚀 Đăng nhập
+      </button>
+    </form>
+
+    <div style="margin-top:24px;text-align:center;">
+      <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap;">
+        <div style="background:#f0f4ff;border-radius:12px;padding:12px 20px;font-size:.85rem;">
+          <div>👑 Admin</div>
+          <div style="color:#6366f1;font-weight:700;">admin</div>
+        </div>
+        <div style="background:#f0fdf4;border-radius:12px;padding:12px 20px;font-size:.85rem;">
+          <div>🎒 Học sinh</div>
+          <div style="color:#22c55e;font-weight:700;">do admin tạo</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;text-align:center;font-size:.8rem;color:#94a3b8;">
+      🌟 Học nhiều – Giỏi nhiều – Điểm cao hơn! 🌟
+    </div>
+  </div>
+</div>
+
+<script>
+// Decorative stars
+const stars = ['⭐','🌟','✨','💫','🎯','📚','🔬','📐'];
+const container = document.getElementById('starsContainer');
+for (let i = 0; i < 20; i++) {
+  const s = document.createElement('div');
+  s.className = 'star';
+  s.textContent = stars[Math.floor(Math.random() * stars.length)];
+  s.style.left = Math.random() * 100 + '%';
+  s.style.top = Math.random() * 100 + '%';
+  s.style.animationDelay = Math.random() * 2 + 's';
+  s.style.fontSize = (1 + Math.random() * 1.5) + 'rem';
+  container.appendChild(s);
+}
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('loginBtn');
+  const alert = document.getElementById('loginAlert');
+  alert.style.display = 'none';
+  btn.textContent = '⏳ Đang đăng nhập...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('username').value.trim(),
+        password: document.getElementById('password').value,
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Đăng nhập thất bại');
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data.user));
+    window.location.href = data.user.role === 'admin' ? 'admin.html' : 'student.html';
+  } catch (err) {
+    alert.textContent = '❌ ' + err.message;
+    alert.style.display = 'block';
+    btn.textContent = '🚀 Đăng nhập';
+    btn.disabled = false;
+  }
+});
+
+// Auto-redirect if already logged in
+const token = localStorage.getItem('token');
+const user = JSON.parse(localStorage.getItem('user') || 'null');
+if (token && user) {
+  window.location.href = user.role === 'admin' ? 'admin.html' : 'student.html';
+}
+</script>
+</body>
+</html>

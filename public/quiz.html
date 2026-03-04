@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đang thi - Thi Trắc Nghiệm Lớp 6</title>
+<link rel="stylesheet" href="style.css">
+<style>
+body { background: var(--bg); }
+.quiz-bg { min-height: 100vh; padding-bottom: 40px; }
+.result-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.6);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000; padding: 20px; backdrop-filter: blur(8px);
+}
+.result-card {
+  background: white; border-radius: 24px; padding: 40px;
+  max-width: 500px; width: 100%; text-align: center;
+  box-shadow: 0 20px 60px rgba(0,0,0,.3);
+  animation: popIn .4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes popIn { from{transform:scale(.7);opacity:0} to{transform:scale(1);opacity:1} }
+.confetti-piece {
+  position: fixed; pointer-events: none; z-index: 9999;
+  animation: fall linear forwards;
+  font-size: 1.5rem;
+}
+@keyframes fall {
+  0% { transform: translateY(-50px) rotate(0deg); opacity:1; }
+  100% { transform: translateY(100vh) rotate(720deg); opacity:0; }
+}
+.option-feedback { display: none; font-size: .85rem; margin-top: 4px; color: var(--muted); }
+.option.correct .option-feedback, .option.wrong .option-feedback { display: block; }
+.quiz-progress-text { font-size: .9rem; color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body class="quiz-bg">
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <span id="quizSubjectIcon">📝</span>
+    <span id="quizSubjectTitle">Đang tải...</span>
+  </div>
+  <div class="navbar-actions">
+    <div class="quiz-timer" id="timer">00:00</div>
+    <button class="btn btn-gray btn-sm" onclick="confirmExit()">✕ Thoát</button>
+  </div>
+</nav>
+
+<!-- Quiz Area -->
+<div class="quiz-container" id="quizArea">
+  <div style="text-align:center;padding:80px;color:var(--muted);">
+    <div style="font-size:3rem;margin-bottom:16px;" class="bounce">⏳</div>
+    <div style="font-size:1.2rem;">Đang tải câu hỏi...</div>
+  </div>
+</div>
+
+<!-- Result Overlay (hidden initially) -->
+<div class="result-overlay" id="resultOverlay" style="display:none;">
+  <div class="result-card" id="resultCard">
+    <div id="resultEmoji" style="font-size:4rem;margin-bottom:12px;">🎉</div>
+    <div class="result-circle" id="resultCircle">
+      <div class="result-score" id="resultScore">0/0</div>
+      <div class="result-label" id="resultPct">0%</div>
+    </div>
+    <h2 id="resultTitle" style="margin-bottom:8px;">Hoàn thành!</h2>
+    <p id="resultMsg" style="color:var(--muted);margin-bottom:16px;"></p>
+    <div id="resultPoints" style="font-size:1.5rem;font-weight:800;color:#f59e0b;margin-bottom:24px;"></div>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="retakeQuiz()">🔄 Thi lại môn này</button>
+      <button class="btn btn-green" onclick="goHome()">🏠 Về trang chủ</button>
+    </div>
+    <div style="margin-top:20px;font-size:.85rem;color:var(--muted);">
+      💡 <em>Thi nhiều sẽ ghi nhớ tốt hơn và điểm số cao hơn!</em>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+const token = () => localStorage.getItem('token');
+const user = () => JSON.parse(localStorage.getItem('user') || 'null');
+if (!token() || !user() || user().role !== 'student') { window.location.href = 'index.html'; }
+
+const subjectId = localStorage.getItem('quizSubjectId');
+const subjectName = localStorage.getItem('quizSubjectName');
+if (!subjectId) { window.location.href = 'student.html'; }
+
+let questions = [];
+let currentQ = 0;
+let answers = [];
+let startTime, timerInterval;
+let totalSeconds = 0;
+let answered = false;
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+function apiFetch(url, opts = {}) {
+  return fetch(url, {
+    ...opts,
+    headers: { 'Authorization': 'Bearer ' + token(), 'Content-Type': 'application/json', ...(opts.headers||{}) }
+  }).then(async r => {
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Lỗi');
+    return d;
+  });
+}
+
+function escHtml(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function startTimer() {
+  startTime = Date.now();
+  timerInterval = setInterval(() => {
+    totalSeconds = Math.floor((Date.now() - startTime) / 1000);
+    const m = Math.floor(totalSeconds / 60).toString().padStart(2,'0');
+    const s = (totalSeconds % 60).toString().padStart(2,'0');
+    const el = document.getElementById('timer');
+    el.textContent = m + ':' + s;
+    // Warning color when > 2min per question
+    if (totalSeconds > questions.length * 120) {
+      el.classList.add('warning');
+    }
+  }, 500);
+}
+
+function renderQuestion() {
+  if (currentQ >= questions.length) { finishQuiz(); return; }
+  answered = false;
+  const q = questions[currentQ];
+  const pct = Math.round((currentQ / questions.length) * 100);
+  const diffLabel = ['','⭐ Dễ','⭐⭐ TB','⭐⭐⭐ Khó'];
+
+  document.getElementById('quizArea').innerHTML = `
+    <div style="margin-bottom:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="quiz-progress-text">Câu ${currentQ+1} / ${questions.length}</span>
+        <span class="badge badge-yellow">${diffLabel[q.difficulty]||'⭐'}</span>
+      </div>
+      <div class="progress">
+        <div class="progress-bar" style="width:${pct}%;background:linear-gradient(90deg,#6366f1,#a855f7);"></div>
+      </div>
+    </div>
+
+    <div class="question-card">
+      <div class="question-num">Câu hỏi ${currentQ+1}</div>
+      <div class="question-text">${escHtml(q.content)}</div>
+      <div class="options" id="optionsContainer">
+        ${q.options.map(opt => `
+          <div class="option" id="opt${opt.key}" onclick="selectAnswer('${opt.key}')">
+            <div class="option-key">${opt.key}</div>
+            <div style="flex:1;">${escHtml(opt.text)}</div>
+          </div>
+        `).join('')}
+      </div>
+      <div id="explanationBox"></div>
+    </div>
+
+    <div style="display:flex;justify-content:flex-end;margin-top:20px;">
+      <button class="btn btn-primary btn-lg" id="nextBtn" onclick="nextQuestion()" disabled>
+        ${currentQ === questions.length - 1 ? '🏁 Nộp bài' : 'Câu tiếp theo ➡️'}
+      </button>
+    </div>
+  `;
+}
+
+function selectAnswer(key) {
+  if (answered) return;
+  answered = true;
+  const q = questions[currentQ];
+  answers.push({ questionId: q.id, selected: key, correct: q.correct });
+
+  // Show feedback
+  q.options.forEach(opt => {
+    const el = document.getElementById('opt' + opt.key);
+    el.onclick = null; // disable further clicks
+    if (opt.key === q.correct) {
+      el.classList.add('correct');
+      el.innerHTML += '<div class="option-feedback">✅ Đáp án đúng!</div>';
+    } else if (opt.key === key && key !== q.correct) {
+      el.classList.add('wrong');
+      el.innerHTML += '<div class="option-feedback">❌ Sai rồi</div>';
+    }
+  });
+
+  if (q.explanation) {
+    document.getElementById('explanationBox').innerHTML = `
+      <div class="explanation">
+        💡 <b>Giải thích:</b> ${escHtml(q.explanation)}
+      </div>`;
+  }
+
+  document.getElementById('nextBtn').disabled = false;
+
+  // Short delay then show next button clearly
+  if (key === q.correct) {
+    toast('✅ Chính xác! +1', 'success');
+  } else {
+    toast('❌ Chưa đúng, đáp án đúng là ' + q.correct, 'error');
+  }
+}
+
+function nextQuestion() {
+  if (!answered) { toast('Hãy chọn một đáp án trước!', 'info'); return; }
+  currentQ++;
+  renderQuestion();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function finishQuiz() {
+  clearInterval(timerInterval);
+  const score = answers.filter(a => a.selected === a.correct).length;
+  const total = questions.length;
+  const pct = Math.round(score / total * 100);
+
+  // Submit to server
+  apiFetch('/api/quiz/submit', {
+    method: 'POST',
+    body: JSON.stringify({ subject_id: subjectId, score, total, time_taken: totalSeconds })
+  }).then(r => {
+    showResult(score, total, pct, r.points_earned);
+  }).catch(() => {
+    showResult(score, total, pct, pct);
+  });
+}
+
+function showResult(score, total, pct, pointsEarned) {
+  const msgs = {
+    perfect: ['🏆 Xuất sắc! Điểm tuyệt đối!', 'Bạn thật tuyệt vời! Tiếp tục duy trì nhé!'],
+    great:   ['🥇 Rất tốt! Giỏi lắm!', 'Bạn đã nắm vững kiến thức. Cố lên nhé!'],
+    good:    ['🥈 Khá tốt!', 'Ôn thêm một chút là bạn sẽ đạt điểm cao hơn!'],
+    ok:      ['🥉 Cố gắng hơn nha!', 'Hãy xem lại bài và thi lại để cải thiện điểm số!'],
+    low:     ['📚 Cần ôn tập thêm!', 'Đừng nản lòng! Mỗi lần thi là một lần học hỏi!'],
+  };
+  const lvl = pct===100?'perfect':pct>=80?'great':pct>=60?'good':pct>=40?'ok':'low';
+  const [title, msg] = msgs[lvl];
+  const colors = {perfect:'#f59e0b',great:'#22c55e',good:'#6366f1',ok:'#f97316',low:'#ef4444'};
+  const emojis = {perfect:'🏆',great:'🌟',good:'😊',ok:'😅',low:'💪'};
+
+  document.getElementById('resultEmoji').textContent = emojis[lvl];
+  document.getElementById('resultCircle').style.background = `linear-gradient(135deg,${colors[lvl]},${colors[lvl]}99)`;
+  document.getElementById('resultCircle').style.color = 'white';
+  document.getElementById('resultScore').textContent = score + '/' + total;
+  document.getElementById('resultPct').textContent = pct + '%';
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultMsg').textContent = msg;
+  document.getElementById('resultPoints').textContent = '+' + pointsEarned + ' ⭐ điểm thưởng!';
+  document.getElementById('resultOverlay').style.display = 'flex';
+
+  if (pct >= 80) spawnConfetti();
+}
+
+function spawnConfetti() {
+  const items = ['🌟','⭐','🎉','🎊','🏆','✨','💫','🎯'];
+  for (let i = 0; i < 30; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.textContent = items[Math.floor(Math.random() * items.length)];
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.animationDuration = (2 + Math.random() * 2) + 's';
+    el.style.animationDelay = Math.random() * 1.5 + 's';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 5000);
+  }
+}
+
+function retakeQuiz() {
+  document.getElementById('resultOverlay').style.display = 'none';
+  startQuiz();
+}
+
+function goHome() { window.location.href = 'student.html'; }
+
+function confirmExit() {
+  if (questions.length > 0 && currentQ > 0 && currentQ < questions.length) {
+    if (!confirm('Bạn đang thi dở. Thoát sẽ không tính điểm. Bạn có muốn thoát không?')) return;
+  }
+  window.location.href = 'student.html';
+}
+
+async function startQuiz() {
+  questions = []; currentQ = 0; answers = []; totalSeconds = 0; answered = false;
+  clearInterval(timerInterval);
+
+  document.getElementById('timer').textContent = '00:00';
+  document.getElementById('timer').classList.remove('warning');
+  document.getElementById('quizArea').innerHTML = `
+    <div style="text-align:center;padding:80px;color:var(--muted);">
+      <div style="font-size:3rem;margin-bottom:16px;" class="bounce">⏳</div>
+      <div style="font-size:1.2rem;">Đang tải câu hỏi...</div>
+    </div>`;
+
+  try {
+    const data = await apiFetch(`/api/quiz/start?subject_id=${subjectId}&count=10`);
+    questions = data.questions;
+
+    // Set subject icon from DOM
+    const icon = questions.length > 0 ? '📝' : '📝';
+
+    startTimer();
+    renderQuestion();
+  } catch(e) {
+    document.getElementById('quizArea').innerHTML = `
+      <div style="text-align:center;padding:80px;">
+        <div style="font-size:3rem;margin-bottom:16px;">😔</div>
+        <div style="font-size:1.2rem;color:var(--red);">❌ ${escHtml(e.message)}</div>
+        <button class="btn btn-primary" style="margin-top:20px;" onclick="goHome()">🏠 Về trang chủ</button>
+      </div>`;
+  }
+}
+
+// Prevent accidental navigation
+window.addEventListener('beforeunload', (e) => {
+  if (questions.length > 0 && currentQ > 0 && currentQ < questions.length) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// Set title
+document.getElementById('quizSubjectTitle').textContent = subjectName || 'Thi trắc nghiệm';
+
+// Start
+startQuiz();
+</script>
+</body>
+</html>

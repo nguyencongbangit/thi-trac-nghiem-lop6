@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trang học sinh - Thi Trắc Nghiệm Lớp 6</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.hero-banner {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white; border-radius: 20px; padding: 28px 32px;
+  margin-bottom: 24px; position: relative; overflow: hidden;
+}
+.hero-banner::after {
+  content: '🎓'; position: absolute; right: -10px; bottom: -20px;
+  font-size: 8rem; opacity: .15;
+}
+.hero-name { font-size: 1.5rem; font-weight: 800; }
+.hero-stats { display: flex; gap: 24px; margin-top: 16px; flex-wrap: wrap; }
+.hero-stat { background: rgba(255,255,255,.2); border-radius: 12px; padding: 10px 18px; text-align: center; }
+.hero-stat-value { font-size: 1.5rem; font-weight: 800; }
+.hero-stat-label { font-size: .75rem; opacity: .85; }
+.level-badge { background: #fbbf24; color: #92400e; padding: 4px 14px; border-radius: 20px; font-weight: 700; font-size: .85rem; display: inline-block; margin-top: 8px; }
+.section-title { font-size: 1.2rem; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.history-item { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.history-item:last-child { border-bottom: none; }
+.history-score { font-size: 1.2rem; font-weight: 800; }
+.history-detail { flex: 1; }
+.history-subject { font-weight: 600; }
+.history-time { font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <span>🎓</span>
+    <span>Thi Trắc Nghiệm Lớp 6</span>
+  </div>
+  <div class="navbar-actions">
+    <span class="navbar-user" id="navName"></span>
+    <button class="btn btn-gray btn-sm" onclick="logout()">🚪 Thoát</button>
+  </div>
+</nav>
+
+<!-- Main content with tabs -->
+<div style="max-width:1100px;margin:0 auto;padding:20px 20px 100px;">
+  <!-- TAB: HOME -->
+  <div id="tabHome" class="page active">
+    <div class="hero-banner" id="heroBanner">
+      <div style="font-size:.9rem;opacity:.8;">Chào mừng trở lại,</div>
+      <div class="hero-name" id="heroName">...</div>
+      <div id="heroClass" style="opacity:.85;font-size:.9rem;margin-top:2px;"></div>
+      <div id="heroLevel" class="level-badge">🌱 Đang tải...</div>
+      <div class="hero-stats">
+        <div class="hero-stat"><div class="hero-stat-value" id="heroPoints">0</div><div class="hero-stat-label">⭐ Điểm</div></div>
+        <div class="hero-stat"><div class="hero-stat-value" id="heroCount">0</div><div class="hero-stat-label">📝 Lần thi</div></div>
+        <div class="hero-stat"><div class="hero-stat-value" id="heroStreak">0</div><div class="hero-stat-label">🔥 Chuỗi ngày</div></div>
+      </div>
+    </div>
+
+    <!-- Subjects grid -->
+    <div class="section-title">📚 Chọn môn để bắt đầu thi</div>
+    <div id="subjectsGrid" class="grid-3" style="margin-bottom:32px;">
+      <div style="text-align:center;padding:40px;grid-column:1/-1;color:var(--muted);">
+        <span class="spin">⏳</span> Đang tải...
+      </div>
+    </div>
+
+    <!-- Recent history -->
+    <div class="card">
+      <div class="section-title">📋 Lần thi gần đây</div>
+      <div id="recentHistory">
+        <div class="empty"><div class="empty-icon">📭</div><div>Chưa có lần thi nào</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: STATS -->
+  <div id="tabStats" class="page">
+    <div class="section-title">📊 Thống kê theo môn</div>
+    <div id="statsGrid" class="grid-3" style="margin-bottom:24px;"></div>
+    <div class="card">
+      <div class="section-title">🏆 Toàn bộ lịch sử thi</div>
+      <div id="fullHistory"></div>
+    </div>
+  </div>
+
+  <!-- TAB: LEADERBOARD -->
+  <div id="tabLeaderboard" class="page">
+    <div class="section-title">🏆 Bảng xếp hạng lớp</div>
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div id="leaderboardList"></div>
+    </div>
+    <div style="margin-top:12px;text-align:center;color:var(--muted);font-size:.85rem;">
+      💡 Thi nhiều = điểm nhiều = thứ hạng cao hơn!
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Tab Bar -->
+<div class="tab-bar">
+  <div class="tab-item active" onclick="showTab('Home',this)" id="tbHome">
+    <span class="tab-icon">🏠</span><span>Trang chủ</span>
+  </div>
+  <div class="tab-item" onclick="showTab('Stats',this)" id="tbStats">
+    <span class="tab-icon">📊</span><span>Thống kê</span>
+  </div>
+  <div class="tab-item" onclick="showTab('Leaderboard',this)" id="tbLeaderboard">
+    <span class="tab-icon">🏆</span><span>Xếp hạng</span>
+  </div>
+</div>
+
+<!-- Desktop nav tabs (visible on larger screens) -->
+<style>
+@media(min-width:641px){
+  .tab-bar{display:flex;position:static;border-top:none;background:transparent;padding:0;margin-bottom:20px;}
+  .tab-item{padding:10px 20px;border-radius:12px;font-size:.95rem;}
+  .tab-item.active{background:#ede9fe;color:var(--primary);}
+  body{padding-bottom:0;}
+}
+</style>
+<!-- Move tabs to top on desktop -->
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.innerWidth >= 641) {
+    const tabBar = document.querySelector('.tab-bar');
+    const content = document.querySelector('[style*="max-width:1100px"]');
+    content.insertBefore(tabBar, content.firstChild);
+  }
+});
+</script>
+
+<div id="toast-container"></div>
+
+<script>
+const API = '';
+const token = () => localStorage.getItem('token');
+const user = () => JSON.parse(localStorage.getItem('user') || 'null');
+
+// Auth check
+if (!token() || !user() || user().role !== 'student') {
+  window.location.href = 'index.html';
+}
+
+function logout() {
+  localStorage.clear();
+  window.location.href = 'index.html';
+}
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+function apiFetch(url, opts = {}) {
+  return fetch(url, {
+    ...opts,
+    headers: { 'Authorization': 'Bearer ' + token(), 'Content-Type': 'application/json', ...(opts.headers || {}) }
+  }).then(async r => {
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Lỗi');
+    return d;
+  });
+}
+
+function getLevel(pts) {
+  if (pts >= 5000) return { label: '🏆 Thần đồng', color: '#f59e0b' };
+  if (pts >= 2000) return { label: '💎 Xuất sắc', color: '#6366f1' };
+  if (pts >= 1000) return { label: '🥇 Giỏi', color: '#10b981' };
+  if (pts >= 500)  return { label: '🥈 Khá', color: '#0ea5e9' };
+  if (pts >= 200)  return { label: '🥉 Trung bình khá', color: '#f97316' };
+  return { label: '🌱 Đang học', color: '#94a3b8' };
+}
+
+function timeAgo(dt) {
+  const diff = (Date.now() - new Date(dt)) / 1000;
+  if (diff < 60) return 'Vừa xong';
+  if (diff < 3600) return Math.floor(diff/60) + ' phút trước';
+  if (diff < 86400) return Math.floor(diff/3600) + ' giờ trước';
+  return Math.floor(diff/86400) + ' ngày trước';
+}
+
+function showTab(name, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab' + name).classList.add('active');
+  el.classList.add('active');
+
+  if (name === 'Stats') loadStats();
+  if (name === 'Leaderboard') loadLeaderboard();
+}
+
+async function loadProfile() {
+  try {
+    const data = await apiFetch('/api/auth/me');
+    const lv = getLevel(data.total_points);
+    document.getElementById('heroName').textContent = data.name;
+    document.getElementById('heroClass').textContent = data.class ? '📌 Lớp ' + data.class : '';
+    document.getElementById('heroLevel').textContent = lv.label;
+    document.getElementById('heroLevel').style.background = lv.color;
+    document.getElementById('heroLevel').style.color = 'white';
+    document.getElementById('heroPoints').textContent = data.total_points.toLocaleString('vi');
+    document.getElementById('heroCount').textContent = data.quiz_count;
+    document.getElementById('heroStreak').textContent = data.streak;
+    document.getElementById('navName').textContent = '👤 ' + data.name;
+    localStorage.setItem('user', JSON.stringify({...user(), ...data}));
+  } catch(e) { console.error(e); }
+}
+
+async function loadSubjects() {
+  try {
+    const subjects = await apiFetch('/api/subjects');
+    const grid = document.getElementById('subjectsGrid');
+    if (subjects.length === 0) {
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📭</div><div>Chưa có môn học nào</div></div>';
+      return;
+    }
+    grid.innerHTML = subjects.map(s => `
+      <div class="subject-card" style="background:linear-gradient(135deg,${s.color},${s.color}cc);"
+           onclick="startQuiz(${s.id},'${escHtml(s.name)}')">
+        <div class="subject-icon">${s.icon}</div>
+        <div>
+          <div class="subject-name">${escHtml(s.name)}</div>
+          <div class="subject-book">${escHtml(s.textbook)}</div>
+        </div>
+        <div class="subject-count">${s.question_count} câu hỏi</div>
+        ${s.question_count > 0 ? '<div style="background:rgba(255,255,255,.2);border-radius:8px;padding:6px 12px;font-size:.85rem;font-weight:700;">▶ Thi ngay!</div>' : '<div style="opacity:.6;font-size:.85rem;">Chưa có câu hỏi</div>'}
+      </div>
+    `).join('');
+  } catch(e) { toast('Lỗi tải môn học', 'error'); }
+}
+
+async function loadRecentHistory() {
+  try {
+    const results = await apiFetch('/api/results/my');
+    const el = document.getElementById('recentHistory');
+    if (results.length === 0) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><div>Chưa có lần thi nào. Hãy bắt đầu thi nào! 🚀</div></div>';
+      return;
+    }
+    el.innerHTML = results.slice(0, 8).map(r => {
+      const pct = Math.round(r.score / r.total * 100);
+      const color = pct >= 80 ? 'var(--green)' : pct >= 60 ? 'var(--orange)' : 'var(--red)';
+      return `
+        <div class="history-item">
+          <div style="font-size:1.8rem;">${r.subject_icon}</div>
+          <div class="history-detail">
+            <div class="history-subject">${escHtml(r.subject_name)}</div>
+            <div class="history-time">${timeAgo(r.created_at)} • ${r.time_taken}s</div>
+          </div>
+          <div>
+            <div class="history-score" style="color:${color}">${r.score}/${r.total}</div>
+            <div style="font-size:.8rem;text-align:right;color:${color};">${pct}%</div>
+          </div>
+          <div style="font-size:.9rem;font-weight:700;color:#f59e0b;">+${r.points_earned}⭐</div>
+        </div>`;
+    }).join('');
+  } catch(e) {}
+}
+
+async function loadStats() {
+  try {
+    const [stats, history] = await Promise.all([
+      apiFetch('/api/stats/my'),
+      apiFetch('/api/results/my')
+    ]);
+    const grid = document.getElementById('statsGrid');
+    if (stats.length === 0) {
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="empty-icon">📊</div><div>Chưa có dữ liệu thống kê</div></div>';
+    } else {
+      grid.innerHTML = stats.map(s => `
+        <div class="card" style="border-top:4px solid ${s.color};">
+          <div style="font-size:2rem;margin-bottom:8px;">${s.icon}</div>
+          <div style="font-weight:700;">${escHtml(s.name)}</div>
+          <div style="font-size:2rem;font-weight:800;color:${s.color};margin:8px 0;">${s.avg_pct}%</div>
+          <div style="font-size:.85rem;color:var(--muted);">TB qua ${s.attempts} lần thi</div>
+          <div class="progress" style="margin-top:10px;">
+            <div class="progress-bar" style="width:${s.avg_pct}%;background:${s.color};"></div>
+          </div>
+          <div style="font-size:.8rem;color:var(--muted);margin-top:6px;">🏅 Cao nhất: ${s.best_pct}%</div>
+        </div>
+      `).join('');
+    }
+
+    const fullEl = document.getElementById('fullHistory');
+    if (history.length === 0) {
+      fullEl.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><div>Chưa có lịch sử</div></div>';
+    } else {
+      fullEl.innerHTML = '<div class="table-wrap"><table><thead><tr><th>#</th><th>Môn học</th><th>Kết quả</th><th>Điểm %</th><th>Thời gian</th><th>Điểm thưởng</th></tr></thead><tbody>' +
+        history.map((r, i) => {
+          const pct = Math.round(r.score / r.total * 100);
+          const color = pct >= 80 ? 'var(--green)' : pct >= 60 ? 'var(--orange)' : 'var(--red)';
+          return `<tr>
+            <td style="color:var(--muted);">${i+1}</td>
+            <td>${r.subject_icon} ${escHtml(r.subject_name)}</td>
+            <td>${r.score}/${r.total}</td>
+            <td><span style="color:${color};font-weight:700;">${pct}%</span></td>
+            <td>${r.time_taken}s</td>
+            <td style="color:#f59e0b;font-weight:700;">+${r.points_earned}⭐</td>
+          </tr>`;
+        }).join('') + '</tbody></table></div>';
+    }
+  } catch(e) { toast('Lỗi tải thống kê', 'error'); }
+}
+
+async function loadLeaderboard() {
+  try {
+    const data = await apiFetch('/api/leaderboard');
+    const el = document.getElementById('leaderboardList');
+    if (data.length === 0) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">🏆</div><div>Chưa có dữ liệu xếp hạng</div></div>';
+      return;
+    }
+    const medals = ['🥇','🥈','🥉'];
+    const myId = user()?.id;
+    el.innerHTML = data.map((u, i) => `
+      <div class="rank-item rank-${i+1}" style="${u.id===myId?'background:#f5f3ff;':''}">
+        <div class="rank-num">${medals[i] || (i+1)}</div>
+        <div>
+          <div class="rank-name">${escHtml(u.name)} ${u.id===myId?'<span style="color:var(--primary);font-size:.8rem;">(Bạn)</span>':''}</div>
+          <div style="font-size:.8rem;color:var(--muted);">${u.class ? 'Lớp ' + escHtml(u.class) : ''} • ${u.quiz_count} lần thi</div>
+        </div>
+        <div>
+          <div class="rank-pts">${u.total_points.toLocaleString('vi')} ⭐</div>
+          ${u.streak > 1 ? `<div style="text-align:right;font-size:.8rem;color:#f97316;">🔥 ${u.streak} ngày</div>` : ''}
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+function startQuiz(subjectId, subjectName) {
+  localStorage.setItem('quizSubjectId', subjectId);
+  localStorage.setItem('quizSubjectName', subjectName);
+  window.location.href = 'quiz.html';
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Init
+loadProfile();
+loadSubjects();
+loadRecentHistory();
+</script>
+</body>
+</html>
